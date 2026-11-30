@@ -7,13 +7,41 @@ from mmengine.config import Config
 from mmengine.runner import Runner
 
 from detecbench.attacks import BIM, FGSM, PGD, replace_val_loop
-from detecbench.corruptions import CommonCorruption, CommonCorruption3d
+from detecbench.corruptions import (
+    CORRUPTIONS_2D,
+    CORRUPTIONS_3D,
+    CommonCorruption,
+    CommonCorruption3d,
+)
 
 
 @dataclass
 class IID:
     """Independent and Identically Distributed (IID) evaluation."""
     pass
+
+
+def _model_files(model_folder: str) -> tuple[str, str]:
+    if not os.path.isdir(model_folder):
+        raise ValueError(f"No model folder: {model_folder}")
+    config_files = [f for f in os.listdir(model_folder) if f.endswith(".py")]
+    checkpoint_files = [f for f in os.listdir(model_folder) if f.endswith(".pth")]
+    if not config_files:
+        raise ValueError(f"No configuration (.py) file found in the folder: {model_folder}")
+    if not checkpoint_files:
+        raise ValueError(f"No checkpoint (.pth) file found in the folder: {model_folder}")
+    return (
+        os.path.join(model_folder, config_files[0]),
+        os.path.join(model_folder, checkpoint_files[0]),
+    )
+
+
+def load_model(model_folder: str):
+    """Load the config and checkpoint in model_folder. Appendix M."""
+    config_path, checkpoint_path = _model_files(model_folder)
+    from mmdet.apis import init_detector
+
+    return init_detector(config_path, checkpoint_path)
 
 
 def evaluate(
@@ -24,6 +52,22 @@ def evaluate(
     wandb_entity: str | None = None,
 ):
     """"""
+
+    # Appendix N: name="all" evaluates every corruption of that family.
+    if isinstance(task, (CommonCorruption, CommonCorruption3d)) and task.name == "all":
+        names = CORRUPTIONS_2D if isinstance(task, CommonCorruption) else CORRUPTIONS_3D
+        scores = {}
+        for name in names:
+            task.name = name
+            scores[name] = evaluate(
+                task,
+                model_folder=model_folder,
+                log_dir=log_dir,
+                wandb_project=wandb_project,
+                wandb_entity=wandb_entity,
+            )
+        task.name = "all"
+        return scores
 
     # Parse task type
     is_attack = False
@@ -51,17 +95,7 @@ def evaluate(
 
     # Setup the configuration
     # Look for configuration (.py) and checkpoint (.pth) files in the folder
-    config_files = [f for f in os.listdir(model_folder) if f.endswith(".py")]
-    checkpoint_files = [f for f in os.listdir(model_folder) if f.endswith(".pth")]
-
-    if not config_files:
-        raise ValueError(f"No configuration (.py) file found in the folder: {model_folder}")
-    if not checkpoint_files:
-        raise ValueError(f"No checkpoint (.pth) file found in the folder: {model_folder}")
-
-    # Use the first found config and checkpoint file
-    config_path = os.path.join(model_folder, config_files[0])
-    checkpoint_path = os.path.join(model_folder, checkpoint_files[0])
+    config_path, checkpoint_path = _model_files(model_folder)
 
     print(f"Using configuration: {config_path}")
     print(f"Using checkpoint: {checkpoint_path}")
@@ -115,6 +149,7 @@ def evaluate(
 
     metrics = runner.val()
     print(metrics)
+    return metrics
 
 def main():
     tyro.cli(evaluate)

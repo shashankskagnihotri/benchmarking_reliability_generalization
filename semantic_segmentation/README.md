@@ -230,13 +230,13 @@ model, results = evaluate(
 )
 ```
 
-- `retrieve_existing`: if set to `True` and a matching evaluation exists in the benchmark, the cached result will be returned. Otherwise, the evaluation will be run.
-- `adv_attacks.yml` should include:
-  - `threat model`: name of the adversarial attack (supported: `'PGD'`, `'SegPGD'`, `'CosPGD'`)
+- `retrieve_existing=True` returns the stored scores when this evaluation is in the release, and runs it otherwise. `retrieve_existing=False` runs it even when the scores are already stored. The call still loads the checkpoint, because it returns the model.
+- `adv_attacks.yml` uses these keys:
+  - `threat_model`: `'PGD'`, `'SegPGD'`, or `'CosPGD'`
   - `iterations`: number of attack iterations
-  - `epsilon`: allowed perturbation budget (ε)
-  - `alpha`: attack step size (ϑ)
-  - `lp norm`: norm used to constrain perturbations (`'Linf'` or `'L2'`)
+  - `epsilon`: perturbation budget
+  - `alpha`: step size
+  - `lp_norm`: `'Linf'` or `'L2'`
 
 #### 2D Common Corruptions
 
@@ -253,9 +253,9 @@ model, results = evaluate(
 ```
 
 - `retrieve_existing`: behaves as described above.
-- `2d_corruptions.yml` should include:
-  - `threat model`: must be `'2DCommonCorruption'`; returns the mean performance across 15 corruption types
-  - `severity`: integer from 1 to 5 indicating corruption severity
+- `2d_corruptions.yml` uses these keys:
+  - `threat_model`: `'2DCommonCorruption'`. The call returns aAcc, mIoU, and mAcc for each of the 15 corruptions.
+  - `severity`: an integer from 1 to 5. Stored scores are severity 3.
 
 #### ACDC
 
@@ -272,9 +272,10 @@ model, results = evaluate(
 ```
 
 - `retrieve_existing`: behaves as described above.
-- `acdc.yml` should include:
-  - `threat model`: must be `'ACDC'`
-  - `condition`: one of the supported adverse conditions: `'Fog'`, `'Night'`, `'Rain'`, or `'Snow'`
+- `acdc.yml` uses these keys:
+  - `threat_model`: `'ACDC'`
+  - `condition`: `'Fog'`, `'Night'`, `'Rain'`, or `'Snow'`
+- The released ACDC rows are Cityscapes models.
 
 ## RGB-text models
 

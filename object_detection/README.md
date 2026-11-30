@@ -144,6 +144,16 @@ Run a more customized PGD attack with specific parameters on the DINO model:
 uv run detecbench --model-folder models/DINO_Swin-L --log-dir ./logs task:pgd --task.epsilon 16 --task.alpha 2.0 --task.steps 30 --task.random-start --task.target 0 --task.norm two
 ```
 
+Stored detection scores are the CSV files linked from the repository [README](../README.md). `evaluate` runs the model. It does not read those tables.
+
+Appendix M loads a detector without evaluating it. The folder needs one `.py` and one `.pth`:
+
+```python
+from detecbench import load_model
+
+model = load_model(model_folder="models/DINO_Swin-L")
+```
+
 You can also run evaluations directly from Python:
 ```python
 from detecbench import attacks, corruptions, evaluate

@@ -259,7 +259,7 @@ def evaluate(
         return model, results
         
     else:
-        ValueError(f"Threat model {config['threat_model']} is not supported")
+        raise ValueError(f"Threat model {config['threat_model']} is not supported")
 
     return model, results
 

@@ -2,6 +2,8 @@
 
 The release records 5,780 evaluations: 1,734 semantic segmentation evaluations on 76 checkpoints, and 4,046 object-detection evaluations on 63 detectors.
 
+Segmentation mIoU in these tables is a percentage. Detection mAP is the fraction MMDetection prints, so `0.583` is 58.3% in Table 2 of the paper.
+
 `python analysis/reproduce_results.py` rebuilds the tables and figures from the stored result files and from `object_detection/configs/author_trained/`. It does not run models, attacks, or training.
 
 ## Result files
@@ -42,7 +44,7 @@ Object-detection settings in the recorded table are clean (`iid`), FGSM, PGD, BI
 Segmentation ReM and GAM use mIoU.
 
 - `ReM_linf` and `ReM_l2` are the minimum over PGD, SegPGD, and CosPGD at that norm.
-- GAM is the minimum over the 15 corruption mIoUs.
+- GAM is the minimum over the 15 corruption mIoUs. In `Config-Paths.csv`, `mIoU_2d_gam` for the four SegFormer Cityscapes checkpoints at crop 512×1024 is the GAM of the 1024×1024 checkpoint of the same backbone. The summary uses the minimum of that row's own 15 corruptions. The corruption mIoUs themselves are unchanged.
 - `relative_drop_ReM_linf` and `relative_drop_GAM` are `(clean - score) / clean`.
 
 Detection ReM is the minimum mAP of PGD and BIM at iteration 20, non-targeted `linf`, epsilon 8/255, alpha 0.01. Detection GAM is the minimum mAP over the 15 2D corruptions and the 8 3D corruptions.

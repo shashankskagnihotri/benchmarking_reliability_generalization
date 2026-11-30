@@ -63,17 +63,17 @@ Inference parameter counts, excluding buffers, are SAN 436,674,995, CAT-Seg 433,
 
 ## Query the stored scores
 
-From the repository root, with no GPU:
+From the repository root:
 
 ```bash
 python analysis/query_vlseg_results.py
 ```
 
-The script rejects the table unless every row is `complete` and has the full split. It prints one row per model: ADE20K clean mIoU, `ReM_Linf`, `ReM_L2`, ADE20K `GAM_3`, Cityscapes clean mIoU, Cityscapes `GAM_3`, and ACDC aggregate mIoU.
+The script checks that all 258 rows are complete, with 2,000 ADE20K images, 500 Cityscapes images, and ACDC counts 100, 106, 100, 100, and 406. It then prints clean mIoU, ReM, GAM, and ACDC. It uses the standard library and does not run a model.
 
-## Run the same evaluations
+## Run the evaluations
 
-Submit from the repository root. `SLURM_SUBMIT_DIR` is the checkout that will run. Dataset roots default to `/ceph/sagnihot/datasets/...` and can be replaced with `VLSEG_ADE_ROOT`, `VLSEG_CITYSCAPES_ROOT`, and `VLSEG_ACDC_ROOT`.
+Submit from the repository root. The scripts `cd` to the directory you submitted from. Dataset roots default to `/ceph/sagnihot/datasets/...`. Override them with `VLSEG_ADE_ROOT`, `VLSEG_CITYSCAPES_ROOT`, and `VLSEG_ACDC_ROOT`. The account and partition are in the sbatch files. Change those if you are not on this cluster.
 
 ```bash
 sbatch scripts/vision_language_semseg/clean.sbatch
@@ -82,18 +82,16 @@ sbatch scripts/vision_language_semseg/corruptions.sbatch
 sbatch scripts/vision_language_semseg/acdc.sbatch
 ```
 
-The arrays are 0-11, 0-29, 0-179, and 0-29. `adversarial.sbatch` stops at task 29. Tasks 30-35 are the six SAM 3 attacks. Each attack is 2,000 images, so it is submitted as eight shards of 250 images and then merged:
+The arrays are 0-11, 0-29, 0-179, and 0-29. `adversarial.sbatch` is tasks 0-29. Tasks 30-35 are the six SAM 3 attacks, each split into eight shards of 250 ADE20K images:
 
 ```bash
 sbatch scripts/vision_language_semseg/adversarial_sam3_shards.sbatch 30
 sbatch --dependency=afterok:SHARD_JOB scripts/vision_language_semseg/adversarial_sam3_merge.sbatch 30
 ```
 
-Use indices 30, 31, 32, 33, 34, and 35. Logs are `slurm/vision_language_semseg/<group>/%A_%a.out`. Jobs request one GPU, 12 CPUs, and 100G. These nodes set `RestrictedCoresPerGPU=12`, so 12 CPUs is the request that can pack four GPUs on a node. The account is `ml-staff` and the QoS is `walltime5d`. Partitions are `gpu-vram-94gb` and `gpu-vram-48gb`. Clean jobs may also use `gpu-vram-32gb`.
+Repeat that pair for 31, 32, 33, 34, and 35. `activate_task.sh` selects `vlseg_san`, `vlseg_catseg`, `vlseg_sed`, `vlseg_fcclip`, `vlseg_maft`, or `vlseg_sam3`. Check out CAT-Seg, SED, FC-CLIP, MAFT+, and SAM 3 under `semantic_segmentation/third_party/` at the revisions in `model_manifest.csv`. Put checkpoints in `semantic_segmentation/checkpoints/vlseg/`.
 
-`scripts/vision_language_semseg/activate_task.sh` selects `vlseg_san`, `vlseg_catseg`, `vlseg_sed`, `vlseg_fcclip`, `vlseg_maft`, or `vlseg_sam3`. Source trees for CAT-Seg, SED, FC-CLIP, MAFT+, and SAM 3 are checked out under `semantic_segmentation/third_party/` at the revisions in `model_manifest.csv`. Checkpoints go in `semantic_segmentation/checkpoints/vlseg/`.
-
-One manifest row, without Slurm, after that row's environment exists:
+One row, after that row's environment exists:
 
 ```bash
 export VLSEG_GROUP=clean
@@ -102,7 +100,7 @@ bash scripts/vision_language_semseg/activate_task.sh
 python scripts/vision_language_semseg/run_experiment.py
 ```
 
-A restarted task reloads `results/vision_language_semseg/runs/<experiment_id>/counts.npz`, or `counts.shardXXXXof0008.npz` for a SAM 3 attack shard, keeps completed image ids, and recomputes a missing image from the same attack seed. When every `metrics.json` is present:
+A restarted job keeps completed image ids in `counts.npz`, or in `counts.shardXXXXof0008.npz` for a SAM 3 shard. After every `metrics.json` exists:
 
 ```bash
 python analysis/query_vlseg_results.py --from-runs
