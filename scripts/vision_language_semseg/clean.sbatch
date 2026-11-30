@@ -10,7 +10,7 @@
 #SBATCH --nodes=1
 #SBATCH --mem=100G
 #SBATCH --time=7:00:00
-#SBATCH --partition=gpu-vram-94gb
+#SBATCH --partition=gpu-vram-94gb,gpu-vram-48gb,gpu-vram-32gb
 #SBATCH --array=0-11
 #SBATCH --mail-type=ALL
 #SBATCH --mail-user=shashank.agnihotri@uni-mannheim.de
@@ -19,7 +19,7 @@
 # 12 CPUs, not 16: these H100 nodes set RestrictedCoresPerGPU=12.
 # ml-staff/walltime5d is the association that can submit here.
 set -euo pipefail
-cd /ceph/sagnihot/projects/IJCV_github_repo/benchmarking_reliability_generalization
+cd "${SLURM_SUBMIT_DIR}"
 export VLSEG_GROUP=clean
 source scripts/vision_language_semseg/activate_task.sh
 export PYTHONUNBUFFERED=1

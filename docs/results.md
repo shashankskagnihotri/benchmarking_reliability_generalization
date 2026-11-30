@@ -16,6 +16,9 @@ The release records 5,780 evaluations: 1,734 semantic segmentation evaluations o
 | [`results/detection_voc_evaluations.csv`](../results/detection_voc_evaluations.csv) | PASCAL VOC rows of the object-detection benchmark |
 | [`results/detection_model_summary.csv`](../results/detection_model_summary.csv) | One detector: clean mAP, ReM, GAM, parameter count |
 | [`results/figures/`](../results/figures) | Clean score against ReM and GAM |
+| [`results/vision_language_semseg/evaluations.csv`](../results/vision_language_semseg/evaluations.csv) | 258 RGB-text evaluations, stored separately from the 5,780 |
+| [`results/vision_language_semseg/model_summary.csv`](../results/vision_language_semseg/model_summary.csv) | One RGB-text model: clean mIoU, ReM, GAM, parameter count |
+| [`results/vision_language_semseg/model_manifest.csv`](../results/vision_language_semseg/model_manifest.csv) | Six checkpoints, source revisions, and prompt protocols |
 | [`semantic_segmentation/semsegbench/Config-Paths.csv`](../semantic_segmentation/semsegbench/Config-Paths.csv) | Segmentation source table, 76 checkpoints |
 | [`results/supplementary/detection/method_with_time_stamp.csv`](../results/supplementary/detection/method_with_time_stamp.csv) | MS-COCO detection source table |
 | [`results/supplementary/detection/pascal_results.csv`](../results/supplementary/detection/pascal_results.csv) | PASCAL VOC detection source table |
@@ -55,3 +58,11 @@ python analysis/reproduce_results.py
 ```
 
 The script uses the standard library. It rewrites the CSVs under `results/`, the SVGs under `results/figures/`, and `semantic_segmentation/SUPPORTED_MODELS.md`.
+
+The RGB-text tables are separate. From the repository root:
+
+```bash
+python analysis/query_vlseg_results.py
+```
+
+This checks that `evaluations.csv` has 258 complete rows, with 2,000 ADE20K images, 500 Cityscapes images, and the ACDC counts 100, 106, 100, 100, and 406, and that `model_summary.csv` matches those rows. It then prints clean mIoU, `ReM_Linf`, `ReM_L2`, `GAM_3`, and ACDC. `python analysis/query_vlseg_results.py --from-runs` rebuilds both CSVs from `results/vision_language_semseg/runs/*/metrics.json` after the jobs in [the RGB-text document](vision_language_semseg.md) finish. The run directories are not in git.

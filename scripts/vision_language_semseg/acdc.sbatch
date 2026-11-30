@@ -10,14 +10,14 @@
 #SBATCH --nodes=1
 #SBATCH --mem=100G
 #SBATCH --time=7:00:00
-#SBATCH --partition=gpu-vram-94gb
+#SBATCH --partition=gpu-vram-94gb,gpu-vram-48gb
 #SBATCH --array=0-29
 #SBATCH --mail-type=ALL
 #SBATCH --mail-user=shashank.agnihotri@uni-mannheim.de
 #SBATCH --gres-flags=enforce-binding
 
 set -euo pipefail
-cd /ceph/sagnihot/projects/IJCV_github_repo/benchmarking_reliability_generalization
+cd "${SLURM_SUBMIT_DIR}"
 export VLSEG_GROUP=acdc
 source scripts/vision_language_semseg/activate_task.sh
 export PYTHONUNBUFFERED=1

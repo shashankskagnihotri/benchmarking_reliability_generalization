@@ -10,14 +10,18 @@
 #SBATCH --nodes=1
 #SBATCH --mem=100G
 #SBATCH --time=24:00:00
-#SBATCH --partition=gpu-vram-94gb
-#SBATCH --array=0-35
+#SBATCH --partition=gpu-vram-94gb,gpu-vram-48gb
+# Tasks 0-29 are SAN, CAT-Seg, SED, FC-CLIP, and MAFT+.
+# SAM 3 is indices 30-35. Those six attacks are eight image shards each:
+#   sbatch scripts/vision_language_semseg/adversarial_sam3_shards.sbatch INDEX
+#   sbatch --dependency=afterok:SHARD_JOB scripts/vision_language_semseg/adversarial_sam3_merge.sbatch INDEX
+#SBATCH --array=0-29
 #SBATCH --mail-type=ALL
 #SBATCH --mail-user=shashank.agnihotri@uni-mannheim.de
 #SBATCH --gres-flags=enforce-binding
 
 set -euo pipefail
-cd /ceph/sagnihot/projects/IJCV_github_repo/benchmarking_reliability_generalization
+cd "${SLURM_SUBMIT_DIR}"
 export VLSEG_GROUP=adversarial
 source scripts/vision_language_semseg/activate_task.sh
 export PYTHONUNBUFFERED=1

@@ -275,3 +275,7 @@ model, results = evaluate(
 - `acdc.yml` should include:
   - `threat model`: must be `'ACDC'`
   - `condition`: one of the supported adverse conditions: `'Fog'`, `'Night'`, `'Rain'`, or `'Snow'`
+
+## RGB-text models
+
+SAN, CAT-Seg, SED, FC-CLIP, MAFT+, and SAM 3 are evaluated by `semantic_segmentation/semsegbench/vlseg/`, not by `evaluate` above. The 258 scores and the Slurm commands are in [the RGB-text document](../docs/vision_language_semseg.md). Query the stored table with `python analysis/query_vlseg_results.py` from the repository root.

@@ -57,20 +57,23 @@ mIoU, mAcc, and aAcc are percentages, rounded to two decimals as in `IoUMetric`.
 
 `scripts/vision_language_semseg/activate_task.sh` puts `semantic_segmentation/.vlseg_py` and this repository's `mmsegmentation` on `PYTHONPATH`. That directory holds stock mmengine 0.10.6. The shared OpenMMLab environment imports a RAW-image fork of mmengine, and that fork adds parameters that are not in these checkpoints, so it is not used for this extension.
 
-The official SAN checkpoint loads with `strict=True` under that stock mmengine: 436,674,995 parameters, 150 ADE20K output channels, and frozen weights. A CPU forward and backward on a 128×128 tensor produced finite, nonzero image gradients. Full validation evaluations have not been run.
+The official SAN checkpoint loads with `strict=True` under that stock mmengine: 436,674,995 parameters, 150 ADE20K output channels, and frozen weights. All 258 evaluations have been run. The scores are in `results/vision_language_semseg/evaluations.csv` and `results/vision_language_semseg/model_summary.csv`.
 
-## Reproduction
+Inference parameter counts, excluding buffers, are SAN 436,674,995, CAT-Seg 433,726,946, SED 353,245,773, FC-CLIP 312,438,098, MAFT+ 375,371,906, and SAM 3 840,509,750. The SAM 3 count is the text-only image model. The 22 unused SAM 2 interactive-neck tensors are not parameters of that forward.
 
-From the repository root, after the model environment for the selected row exists:
+## Query the stored scores
+
+From the repository root, with no GPU:
 
 ```bash
-export VLSEG_GROUP=clean
-export SLURM_ARRAY_TASK_ID=0
-bash scripts/vision_language_semseg/activate_task.sh
-python scripts/vision_language_semseg/run_experiment.py
+python analysis/query_vlseg_results.py
 ```
 
-Slurm groups, from the repository root:
+The script rejects the table unless every row is `complete` and has the full split. It prints one row per model: ADE20K clean mIoU, `ReM_Linf`, `ReM_L2`, ADE20K `GAM_3`, Cityscapes clean mIoU, Cityscapes `GAM_3`, and ACDC aggregate mIoU.
+
+## Run the same evaluations
+
+Submit from the repository root. `SLURM_SUBMIT_DIR` is the checkout that will run. Dataset roots default to `/ceph/sagnihot/datasets/...` and can be replaced with `VLSEG_ADE_ROOT`, `VLSEG_CITYSCAPES_ROOT`, and `VLSEG_ACDC_ROOT`.
 
 ```bash
 sbatch scripts/vision_language_semseg/clean.sbatch
@@ -79,6 +82,28 @@ sbatch scripts/vision_language_semseg/corruptions.sbatch
 sbatch scripts/vision_language_semseg/acdc.sbatch
 ```
 
-The arrays are 0-11, 0-35, 0-179, and 0-29. Logs are `slurm/vision_language_semseg/<group>/%A_%a.out`. Jobs request one H100, 12 CPUs, and 100G on `gpu-vram-94gb`. These nodes set `RestrictedCoresPerGPU=12`, so 12 CPUs is the request that can pack four GPUs on a node. The account is `ml-staff` and the QoS is `walltime5d`.
+The arrays are 0-11, 0-29, 0-179, and 0-29. `adversarial.sbatch` stops at task 29. Tasks 30-35 are the six SAM 3 attacks. Each attack is 2,000 images, so it is submitted as eight shards of 250 images and then merged:
 
-A restarted task reloads `results/vision_language_semseg/runs/<experiment_id>/counts.npz`, keeps completed image ids, and recomputes a missing image from the same attack seed.
+```bash
+sbatch scripts/vision_language_semseg/adversarial_sam3_shards.sbatch 30
+sbatch --dependency=afterok:SHARD_JOB scripts/vision_language_semseg/adversarial_sam3_merge.sbatch 30
+```
+
+Use indices 30, 31, 32, 33, 34, and 35. Logs are `slurm/vision_language_semseg/<group>/%A_%a.out`. Jobs request one GPU, 12 CPUs, and 100G. These nodes set `RestrictedCoresPerGPU=12`, so 12 CPUs is the request that can pack four GPUs on a node. The account is `ml-staff` and the QoS is `walltime5d`. Partitions are `gpu-vram-94gb` and `gpu-vram-48gb`. Clean jobs may also use `gpu-vram-32gb`.
+
+`scripts/vision_language_semseg/activate_task.sh` selects `vlseg_san`, `vlseg_catseg`, `vlseg_sed`, `vlseg_fcclip`, `vlseg_maft`, or `vlseg_sam3`. Source trees for CAT-Seg, SED, FC-CLIP, MAFT+, and SAM 3 are checked out under `semantic_segmentation/third_party/` at the revisions in `model_manifest.csv`. Checkpoints go in `semantic_segmentation/checkpoints/vlseg/`.
+
+One manifest row, without Slurm, after that row's environment exists:
+
+```bash
+export VLSEG_GROUP=clean
+export VLSEG_INDEX=0
+bash scripts/vision_language_semseg/activate_task.sh
+python scripts/vision_language_semseg/run_experiment.py
+```
+
+A restarted task reloads `results/vision_language_semseg/runs/<experiment_id>/counts.npz`, or `counts.shardXXXXof0008.npz` for a SAM 3 attack shard, keeps completed image ids, and recomputes a missing image from the same attack seed. When every `metrics.json` is present:
+
+```bash
+python analysis/query_vlseg_results.py --from-runs
+```

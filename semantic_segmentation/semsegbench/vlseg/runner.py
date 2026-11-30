@@ -1,4 +1,9 @@
-"""Run one manifest entry to completion, with exact-image resumption."""
+"""Run one manifest entry to completion, with exact-image resumption.
+
+A shard evaluates a disjoint slice of that list and writes only its own
+counts file. It does not write metrics.json. merge_experiment sums the shard
+counts with the same metric code once the slices cover every image id once.
+"""
 
 from __future__ import annotations
 
@@ -61,6 +66,88 @@ def _save_state(path: Path, image_ids, counts):
     os.replace(temporary, path)
 
 
+def counts_path(run_dir: Path, shard_index: int | None = None, shard_count: int | None = None) -> Path:
+    """Unsharded runs use counts.npz. Shards never do, so a partial run is not mixed in."""
+    if shard_index is None and shard_count is None:
+        return run_dir / "counts.npz"
+    if shard_index is None or shard_count is None:
+        raise RuntimeError("shard index and shard count are both required")
+    if shard_count < 1 or not 0 <= int(shard_index) < int(shard_count):
+        raise RuntimeError(f"bad shard {shard_index}/{shard_count}")
+    return run_dir / f"counts.shard{int(shard_index):04d}of{int(shard_count):04d}.npz"
+
+
+def ranges_path(run_dir: Path, shard_index: int, shard_count: int) -> Path:
+    return run_dir / f"ranges.shard{int(shard_index):04d}of{int(shard_count):04d}.json"
+
+
+def shard_bounds(n: int, shard_index: int, shard_count: int) -> tuple[int, int]:
+    """Contiguous half-open slice. Earlier shards take the remainder so the union is exact."""
+    if shard_count < 1:
+        raise RuntimeError(f"shard count {shard_count}")
+    if not 0 <= shard_index < shard_count:
+        raise RuntimeError(f"shard index {shard_index} is outside 0..{shard_count - 1}")
+    if n < 0:
+        raise RuntimeError(f"image count {n}")
+    base, extra = divmod(n, shard_count)
+    start = shard_index * base + min(shard_index, extra)
+    stop = start + base + (1 if shard_index < extra else 0)
+    return start, stop
+
+
+def assign_shards(n: int, shard_count: int) -> list[tuple[int, int]]:
+    bounds = [shard_bounds(n, shard_index, shard_count) for shard_index in range(shard_count)]
+    covered = [index for start, stop in bounds for index in range(start, stop)]
+    if covered != list(range(n)):
+        raise RuntimeError(f"shards cover {len(covered)} positions for {n} images")
+    return bounds
+
+
+def merge_counts(id_lists, shard_counts, expected_ids, num_classes: int):
+    """Sum shard counts after the ids cover expected_ids once."""
+    total = empty_counts(num_classes)
+    seen = set()
+    flat = []
+    for ids, part in zip(id_lists, shard_counts):
+        if len(ids) != len(set(ids)):
+            raise RuntimeError("duplicate image ids inside a shard")
+        overlap = seen.intersection(ids)
+        if overlap:
+            sample = sorted(overlap)[:5]
+            raise RuntimeError(f"duplicate image ids across shards: {sample}")
+        seen.update(ids)
+        flat.extend(ids)
+        total = add_counts(total, part)
+    if len(flat) != len(expected_ids) or seen != set(expected_ids):
+        missing = len(set(expected_ids) - seen)
+        extra = len(seen - set(expected_ids))
+        raise RuntimeError(
+            f"coverage {len(seen)} unique of {len(expected_ids)} images, missing {missing}, extra {extra}"
+        )
+    return total
+
+
+def summed_shard_counts(run_dir: Path, expected_ids, shard_count: int, num_classes: int):
+    """Load every shard file for this shard count. counts.npz is not a shard."""
+    bounds = assign_shards(len(expected_ids), shard_count)
+    id_lists = []
+    parts = []
+    for shard_index, (start, stop) in enumerate(bounds):
+        expected = list(expected_ids[start:stop])
+        path = counts_path(run_dir, shard_index, shard_count)
+        if not path.is_file():
+            raise RuntimeError(f"missing shard counts {path}")
+        done, part = _load_state(path, num_classes)
+        ids = list(done.get("ids", []))
+        if len(ids) != len(expected) or set(ids) != set(expected):
+            raise RuntimeError(
+                f"shard {shard_index} covers {len(set(ids))} of {len(expected)} images in {path.name}"
+            )
+        id_lists.append(ids)
+        parts.append(part)
+    return merge_counts(id_lists, parts, list(expected_ids), num_classes)
+
+
 def predict_map(scores: torch.Tensor, label_shape: tuple[int, int]) -> np.ndarray:
     if scores.ndim != 4 or scores.shape[0] != 1:
         raise RuntimeError(f"scores shape {tuple(scores.shape)}")
@@ -69,42 +156,64 @@ def predict_map(scores: torch.Tensor, label_shape: tuple[int, int]) -> np.ndarra
     return scores.argmax(dim=1)[0].detach().cpu().numpy().astype(np.int64)
 
 
-def run_experiment(group: str, index: int, device: str = "cuda"):
+def run_experiment(group: str, index: int, device: str = "cuda", shard_index: int | None = None, shard_count: int | None = None):
     spec = experiment_for(group, index)
     from .adapters import load_segmentor
 
+    if (shard_index is None) ^ (shard_count is None):
+        raise RuntimeError("shard index and shard count must be set together")
+    sharded = shard_index is not None
     experiment_id = spec["experiment_id"]
     run_dir = RUNS / experiment_id
     run_dir.mkdir(parents=True, exist_ok=True)
-    print(
-        json.dumps(
-            {
-                "experiment_id": experiment_id,
-                "model": spec["model"],
-                "checkpoint": spec["checkpoint"],
-                "dataset": spec["dataset"],
-                "setting": spec["setting"],
-                "slurm_job_id": os.environ.get("SLURM_JOB_ID", ""),
-                "slurm_array_task_id": os.environ.get("SLURM_ARRAY_TASK_ID", ""),
-                "gpu": os.environ.get("CUDA_VISIBLE_DEVICES", ""),
-                "hostname": os.uname().nodename,
-            }
-        ),
-        flush=True,
-    )
     condition = spec["condition"] if spec["condition"] not in {"", "aggregate"} else ""
     samples = list_samples(spec["dataset"], condition)
+    if sharded:
+        bounds = assign_shards(len(samples), int(shard_count))
+        start, stop = bounds[int(shard_index)]
+        selected = samples[start:stop]
+        state_path = counts_path(run_dir, int(shard_index), int(shard_count))
+    else:
+        start, stop = 0, len(samples)
+        selected = samples
+        state_path = counts_path(run_dir)
+    started = {
+        "experiment_id": experiment_id,
+        "model": spec["model"],
+        "checkpoint": spec["checkpoint"],
+        "dataset": spec["dataset"],
+        "setting": spec["setting"],
+        "slurm_job_id": os.environ.get("SLURM_JOB_ID", ""),
+        "slurm_array_task_id": os.environ.get("SLURM_ARRAY_TASK_ID", ""),
+        "gpu": os.environ.get("CUDA_VISIBLE_DEVICES", ""),
+        "hostname": os.uname().nodename,
+    }
+    if sharded:
+        started.update(
+            {
+                "shard_index": int(shard_index),
+                "shard_count": int(shard_count),
+                "shard_start": start,
+                "shard_stop": stop,
+                "shard_images": len(selected),
+                "counts": str(state_path),
+            }
+        )
+    print(json.dumps(started), flush=True)
     num_classes = int(spec["num_classes"])
     if len(class_names(spec["dataset"])) != num_classes:
         raise RuntimeError("class count does not match the manifest")
     segmentor = load_segmentor(spec, device)
     segmentor.freeze()
-    state_path = run_dir / "counts.npz"
     done, counts = _load_state(state_path, num_classes)
     image_ids = list(done.get("ids", []))
+    selected_ids = {sample.image_id for sample in selected}
+    foreign = [image_id for image_id in image_ids if image_id not in selected_ids]
+    if foreign:
+        raise RuntimeError(f"{experiment_id} state {state_path.name} has ids outside this shard: {foreign[:5]}")
     seen = set(image_ids)
     ranges = []
-    for sample in samples:
+    for sample in selected:
         if sample.image_id in seen:
             continue
         _original, image, label = load_sample(sample)
@@ -132,11 +241,85 @@ def run_experiment(group: str, index: int, device: str = "cuda"):
         image_ids.append(sample.image_id)
         seen.add(sample.image_id)
         _save_state(state_path, image_ids, counts)
-    if len(image_ids) != len(samples) or len(set(image_ids)) != len(samples):
-        raise RuntimeError(f"{experiment_id} coverage {len(set(image_ids))} of {len(samples)}")
+    if len(image_ids) != len(selected) or set(image_ids) != selected_ids:
+        raise RuntimeError(f"{experiment_id} coverage {len(set(image_ids))} of {len(selected)}")
+    if sharded:
+        # The merge step is the only writer of metrics.json. A shard that finishes
+        # its slice must not publish a dataset-level metric.
+        _atomic_write(ranges_path(run_dir, int(shard_index), int(shard_count)), json.dumps(ranges, indent=2).encode())
+        print(
+            json.dumps(
+                {
+                    "experiment_id": experiment_id,
+                    "status": "shard_complete",
+                    "shard_index": int(shard_index),
+                    "shard_count": int(shard_count),
+                    "image_count": len(image_ids),
+                }
+            ),
+            flush=True,
+        )
+        return {
+            "experiment_id": experiment_id,
+            "completion_status": "shard_complete",
+            "shard_index": int(shard_index),
+            "shard_count": int(shard_count),
+            "image_count": len(image_ids),
+        }
+    result = _finalize(spec, run_dir, counts, len(samples), ranges)
+    print(json.dumps({"experiment_id": experiment_id, "status": "complete", "mIoU": result["mIoU"]}), flush=True)
+    return result
+
+
+def merge_experiment(group: str, index: int, shard_count: int):
+    """Sum shard counts and write metrics.json. Fails unless coverage is exact."""
+    spec = experiment_for(group, index)
+    experiment_id = spec["experiment_id"]
+    run_dir = RUNS / experiment_id
+    condition = spec["condition"] if spec["condition"] not in {"", "aggregate"} else ""
+    samples = list_samples(spec["dataset"], condition)
+    num_classes = int(spec["num_classes"])
+    if len(class_names(spec["dataset"])) != num_classes:
+        raise RuntimeError("class count does not match the manifest")
+    expected_ids = [sample.image_id for sample in samples]
+    # counts.npz may hold a few images from the unsharded attempt. Those images
+    # are recomputed by the shard that owns them. Adding the old file would
+    # double-count them, so the merge reads only counts.shard*of*.npz.
+    legacy = run_dir / "counts.npz"
+    if legacy.exists():
+        print(
+            json.dumps({"experiment_id": experiment_id, "ignored_legacy_counts": str(legacy)}),
+            flush=True,
+        )
+    counts = summed_shard_counts(run_dir, expected_ids, int(shard_count), num_classes)
+    ranges = []
+    for shard_index in range(int(shard_count)):
+        path = ranges_path(run_dir, shard_index, int(shard_count))
+        if path.is_file():
+            payload = json.loads(path.read_text())
+            if not isinstance(payload, list):
+                raise RuntimeError(f"{path} is not a range list")
+            ranges.extend(payload)
+    result = _finalize(spec, run_dir, counts, len(samples), ranges)
+    print(
+        json.dumps(
+            {
+                "experiment_id": experiment_id,
+                "status": "complete",
+                "mIoU": result["mIoU"],
+                "image_count": len(samples),
+                "shard_count": int(shard_count),
+            }
+        ),
+        flush=True,
+    )
+    return result
+
+
+def _finalize(spec, run_dir: Path, counts, image_count: int, ranges):
     metrics = metrics_from_counts(*counts)
     result = {
-        "experiment_id": experiment_id,
+        "experiment_id": spec["experiment_id"],
         "model": spec["model"],
         "variant": spec["variant"],
         "backbone": spec["backbone"],
@@ -152,8 +335,8 @@ def run_experiment(group: str, index: int, device: str = "cuda"):
         "epsilon": spec["epsilon"],
         "alpha": spec["alpha"],
         "iterations": spec["iterations"] if spec["evaluation_type"] == "adversarial" else "",
-        "image_count": len(samples),
-        "evaluated_class_count": num_classes,
+        "image_count": image_count,
+        "evaluated_class_count": int(spec["num_classes"]),
         "mIoU": metrics["summary"]["mIoU"],
         "mAcc": metrics["summary"]["mAcc"],
         "aAcc": metrics["summary"]["aAcc"],
@@ -166,7 +349,6 @@ def run_experiment(group: str, index: int, device: str = "cuda"):
         _verify_aggregate(spec, counts, metrics)
     _atomic_write(run_dir / "metrics.json", json.dumps(result, indent=2).encode())
     _atomic_write(run_dir / "ranges.json", json.dumps(ranges, indent=2).encode())
-    print(json.dumps({"experiment_id": experiment_id, "status": "complete", "mIoU": result["mIoU"]}), flush=True)
     return result
 
 

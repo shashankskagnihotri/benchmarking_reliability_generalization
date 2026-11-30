@@ -15,8 +15,14 @@
 
 # One ADE20K image on one H100. Not one of the 258 full evaluations.
 set -euo pipefail
-cd /ceph/sagnihot/projects/IJCV_github_repo/benchmarking_reliability_generalization
-source /ceph/sagnihot/miniconda3/etc/profile.d/conda.sh
+cd "${SLURM_SUBMIT_DIR}"
+if [ -f /ceph/sagnihot/miniconda3/etc/profile.d/conda.sh ]; then
+  source /ceph/sagnihot/miniconda3/etc/profile.d/conda.sh
+elif [ -n "${CONDA_EXE:-}" ]; then
+  source "$(cd "$(dirname "$CONDA_EXE")/.." && pwd)/etc/profile.d/conda.sh"
+else
+  source "$HOME/miniconda3/etc/profile.d/conda.sh"
+fi
 set +u
 conda activate vlseg_san
 set -u

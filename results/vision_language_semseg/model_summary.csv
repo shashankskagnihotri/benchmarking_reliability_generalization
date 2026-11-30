@@ -1,0 +1,7 @@
+model_key,model,backbone,variant,parameters,ade_clean,rem_linf,rem_linf_attack,rem_l2,rem_l2_attack,gam_ade,gam_ade_corruption,cs_clean,gam_cs,gam_cs_corruption,acdc
+san,SAN,CLIP ViT-L/14,san-vit-l14_coco-stuff164k-640x640,436674995,30.22,0.07,CosPGD_Linf,20.61,PGD_L2,18.76,zoom_blur,44.37,25.65,zoom_blur,43.68
+catseg,CAT-Seg,CLIP ViT-L/14@336px,CAT-Seg (L),433726946,36.55,0.05,CosPGD_Linf,24.32,CosPGD_L2,23.33,zoom_blur,42.45,24.29,zoom_blur,43.41
+sed,SED,ConvNeXt-L,SED (L),353245773,34.96,0.03,CosPGD_Linf,24.83,CosPGD_L2,19.30,zoom_blur,40.51,22.37,zoom_blur,43.30
+fcclip,FC-CLIP,CLIP ResNet50x16,FC-CLIP (ResNet50x16),312438098,27.85,0.11,CosPGD_Linf,8.38,CosPGD_L2,15.14,zoom_blur,56.32,23.54,zoom_blur,48.94
+maftp,MAFT+,CLIP ConvNeXt-L,MAFTP-Large semantic,375371906,35.57,0.02,CosPGD_Linf,23.62,CosPGD_L2,21.77,zoom_blur,55.44,25.76,zoom_blur,50.14
+sam3,SAM 3,SAM 3,SAM 3 image text,840509750,34.26,2.11,SegPGD_Linf,27.44,PGD_L2,19.36,zoom_blur,65.06,33.50,zoom_blur,60.08
