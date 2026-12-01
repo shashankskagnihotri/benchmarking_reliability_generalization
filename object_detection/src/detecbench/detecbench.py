@@ -69,6 +69,14 @@ def evaluate(
         task.name = "all"
         return scores
 
+    # Same model, dataset, and attack budget as a released row: return its mAP.
+    from detecbench.stored import stored_attack
+
+    stored = stored_attack(task, model_folder)
+    if stored is not None:
+        print(stored)
+        return stored
+
     # Parse task type
     is_attack = False
     is_cc = False

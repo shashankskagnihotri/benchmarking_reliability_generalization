@@ -51,7 +51,7 @@ model, results = evaluate(
 
 `configs/threat/adv_attacks.yml` is PGD for 20 iterations, epsilon 8, alpha 0.01, Linf. `configs/threat/2d_corruptions.yml` is the 15 corruptions at severity 3 and returns aAcc, mIoU, and mAcc for each corruption. `configs/threat/acdc.yml` is one ACDC condition. The released ACDC rows are Cityscapes models. `ADE20k` and `InterImage-H` are accepted as written. This triplet is one checkpoint, UPerNet InternImage-H, crop 896×896. If an architecture, backbone, and dataset have two crops, pass `crop_size`, for example `512x1024`. The crop is part of `model_id`.
 
-DetecBench `evaluate` runs the experiment. It has no retrieval argument. Read a detection number from the CSVs above. The folder name in Appendix N, `DINO_Swin-L`, is the `model_id` in [results/detection_model_summary.csv](results/detection_model_summary.csv).
+DetecBench's `evaluate` reads the same tables when the call matches a released attack. The folder name is the `model_id`. The dataset is the one stored for that model, and a config in the folder has to name the same dataset. The released budget is untargeted `norm="inf"`, `epsilon=8`, `alpha=2.55`, on images in `[0, 255]`. `random_start=True` is PGD. BIM is `random_start=False`. `steps` selects the stored iteration, from 1 to 20. Any other epsilon, step, norm, or target runs the model. The Appendix N call for `models/DINO_Swin-L` returns PGD at 20 iterations, mAP `0.521`.
 
 ## Run an evaluation
 

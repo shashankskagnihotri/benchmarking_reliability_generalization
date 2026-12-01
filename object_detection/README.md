@@ -144,7 +144,7 @@ Run a more customized PGD attack with specific parameters on the DINO model:
 uv run detecbench --model-folder models/DINO_Swin-L --log-dir ./logs task:pgd --task.epsilon 16 --task.alpha 2.0 --task.steps 30 --task.random-start --task.target 0 --task.norm two
 ```
 
-Stored detection scores are the CSV files linked from the repository [README](../README.md). `evaluate` runs the model. It does not read those tables.
+`evaluate` returns the stored mAP when the folder name, the dataset in its config, and the attack budget match a released row. The released budget is untargeted `norm="inf"`, `epsilon=8`, `alpha=2.55`. `random_start=True` reads a `pgd_<steps>` row. BIM, and PGD with `random_start=False`, read `bim_<steps>`. Any other budget runs the model. The CSV files linked from the repository [README](../README.md) are the same numbers.
 
 Appendix M loads a detector without evaluating it. The folder needs one `.py` and one `.pth`:
 

@@ -37,7 +37,7 @@ Segmentation mIoU in these tables is a percentage. Detection mAP is the fraction
 
 Segmentation settings in the recorded table are clean images, the 15 severity-3 2D corruptions, PGD, SegPGD, and CosPGD under `linf` and `l2`, and ACDC. Attacks use 20 iterations and are non-targeted. `linf` uses epsilon 8/255 and alpha 0.01. `l2` uses epsilon 64 and alpha 0.1. The corruptions are gaussian noise, shot noise, impulse noise, defocus blur, glass blur, motion blur, zoom blur, snow, frost, fog, brightness, contrast, elastic transform, pixelate, and jpeg compression.
 
-Object-detection settings in the recorded table are clean (`iid`), FGSM, PGD, BIM, the 15 2D corruptions, and the 8 3D corruptions. PGD and BIM are non-targeted `linf`, epsilon 8/255, alpha 0.01. The MS-COCO source table also records `h265_crf` and `h265_abr`.
+Object-detection settings in the recorded table are clean (`iid`), FGSM, PGD, BIM, the 15 2D corruptions, and the 8 3D corruptions. PGD and BIM are non-targeted `linf`, epsilon 8/255, alpha 0.01. In `evaluate` those are `epsilon=8` and `alpha=2.55` on images in `[0, 255]`. A call with that budget, the released model folder, and the matching dataset returns the stored mAP for that iteration. The MS-COCO source table also records `h265_crf` and `h265_abr`.
 
 ## ReM and GAM
 
